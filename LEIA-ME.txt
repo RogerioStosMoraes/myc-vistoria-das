@@ -1,0 +1,28 @@
+MyC Vistoria DAS – app (PWA) para Android
+=========================================
+
+COMO COLOCAR NO AR (uma vez só) – GitHub Pages
+1. Crie um repositório novo no GitHub (ex.: myc-vistoria-das), público.
+2. Envie TODO o conteúdo desta pasta para a raiz do repositório
+   (index.html, manifest.webmanifest, sw.js, css/, js/, lib/, icons/, assets/).
+3. Settings > Pages > Source: "Deploy from a branch" > branch main, pasta /(root) > Save.
+4. Aguarde ~1 min. O endereço será https://SEUUSUARIO.github.io/myc-vistoria-das/
+
+INSTALAR NO ANDROID
+1. Abra o endereço no Chrome do celular/tablet.
+2. Menu (⋮) > "Instalar app" (ou "Adicionar à tela inicial").
+3. Abra uma vez com internet; depois disso funciona OFFLINE (inclusive o export do Excel).
+
+USO
+- Home: Nova vistoria. Os dados ficam salvos no próprio aparelho (IndexedDB).
+- Dados: local, data, Site ID, documento, revisão (vão no cabeçalho de todas as abas do Excel).
+- Sala: mesmo formulário da aba "CheckList" do template Vértis.
+- DAS: checklist de implantação (HBTS, GPS, MW, energia, FO, cabos, SD, antenas, interferência...)
+  com SIM/NÃO/N/A, observação por item e comentário por grupo -> 3ª aba do Excel.
+- Fotos: câmera/galeria; editor com seta, círculo, retângulo, linha, traço livre e texto.
+- Plantas: carregue PDF ou imagem; anote; ferramenta "Foto" fixa uma foto na planta com seta
+  apontando o local + comentário; essas fotos também vão no Relatório Fotográfico.
+- Exportar: gera o .xlsx (CheckList, Relatório Fotográfico, Checklist DAS, Plantas) e permite
+  baixar/compartilhar. "Backup (.myc)" guarda tudo num arquivo.
+
+Para testar no computador: dentro da pasta, "python3 -m http.server 8000" e abra http://localhost:8000

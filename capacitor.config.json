@@ -1,0 +1,6 @@
+{
+  "appId": "br.com.myc.vistoria",
+  "appName": "MyC Vistoria",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}
