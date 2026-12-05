@@ -318,7 +318,10 @@
       } else {
         const { blob } = await U.resizeBlob(f, 4000, .88); const im = await U.loadImg(blob); const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; cv.getContext('2d').drawImage(im, 0, 0); pages.push({ cv, name: f.name.replace(/\.[^.]+$/, '') });
       }
-      for (const pg of pages) {
+      for (let i = 0; i < pages.length; i++) {
+        const pg = pages[i];
+        const t0 = await askText(pg.name, pages.length > 1 ? `Nome da planta (${i + 1}/${pages.length}) – ex.: Piso 2 setor oncologia` : 'Nome da planta – ex.: Piso 2 setor oncologia', { rows: 1 });
+        if (t0 && t0.trim()) pg.name = t0.trim();
         const id = U.uid(), cv = pg.cv; await DB.putBlob('pl:' + id, await U.canvasToBlob(cv, 'image/jpeg', .86));
         const t = document.createElement('canvas'), k = Math.min(1, 420 / Math.max(cv.width, cv.height)); t.width = Math.round(cv.width * k); t.height = Math.round(cv.height * k); t.getContext('2d').drawImage(cv, 0, 0, t.width, t.height);
         await DB.putBlob('plt:' + id, await U.canvasToBlob(t, 'image/jpeg', .8)); P.plans.push({ id, name: pg.name, w: cv.width, h: cv.height, objs: [] });
