@@ -37,6 +37,11 @@ jobs:
           bash scripts/android-setup.sh
           npx cap sync android
 
+      - name: Usar chave de assinatura fixa (permite atualizar o app por cima)
+        run: |
+          mkdir -p ~/.android
+          cp debug.keystore ~/.android/debug.keystore
+
       - name: Compilar APK
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
 
