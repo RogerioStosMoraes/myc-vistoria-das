@@ -412,8 +412,8 @@
     const out = { v: 1, project: P, blobs: {} };
     const keys = []; P.photos.forEach(p => ['p:', 'f:', 't:'].forEach(k => keys.push(k + p.id))); P.plans.forEach(p => ['pl:', 'plt:'].forEach(k => keys.push(k + p.id)));
     for (const k of keys) { const b = await DB.getBlob(k); if (b) out.blobs[k] = await U.blobToDataURL(b); }
-    const blob = new Blob([JSON.stringify(out)], { type: 'application/json' }); const name = fname('myc'); await U.download(blob, name);
-    if (!U.native()) { try { await U.share(blob, name); } catch (e) { } }
+    const blob = new Blob([JSON.stringify(out)], { type: 'application/json' }); const name = fname('myc');
+    try { await U.download(blob, name); if (!U.native()) { try { await U.share(blob, name); } catch (e) { } } } catch (e) { console.error(e); toast('Erro ao salvar backup: ' + (e.message || e), 5000); }
   }
   async function importBackup() {
     const [f] = await pickFile('.myc,.json,application/json', false); if (!f) return;

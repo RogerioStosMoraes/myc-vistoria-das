@@ -65,9 +65,10 @@
   U.native = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   // No app Android (Capacitor) salva em cache e abre a folha de compartilhar; no navegador baixa normalmente.
   U.download = async (blob, name) => {
-    if (U.native() && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
-      const r = await window.Capacitor.Plugins.Filesystem.writeFile({ path: name, data: await U.blobToBase64(blob), directory: 'CACHE' });
-      await window.Capacitor.Plugins.Share.share({ title: name, url: r.uri, dialogTitle: 'Salvar / enviar ' + name });
+    if (U.native()) {
+      const C = window.Capacitor, FS = C.registerPlugin('Filesystem'), SH = C.registerPlugin('Share');
+      const r = await FS.writeFile({ path: name, data: await U.blobToBase64(blob), directory: 'CACHE' });
+      await SH.share({ title: name, url: r.uri, dialogTitle: 'Salvar / enviar ' + name });
       return;
     }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
