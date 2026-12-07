@@ -256,11 +256,11 @@
       <div class="trow">${COLORS.map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}<input type="range" id="elw" min="1" max="14" value="5"><button id="efit"><span>⤢</span><small>Ajustar</small></button><button id="edl"><span>🗑</span><small>Excluir</small></button></div></div>`;
     document.body.appendChild(ov);
     const host = $('#est', ov); let ed;
-    const hints = { hand: 'Arraste para mover · pinça para zoom', select: 'Toque num objeto para selecionar · arraste para mover · toque no texto para editar', pen: 'Desenhe com o dedo', line: 'Arraste para traçar a linha', arrow: 'Arraste: a ponta da seta fica onde você soltar', rect: 'Arraste para desenhar o retângulo', ellipse: 'Arraste para desenhar o círculo/elipse', text: 'Toque onde quer colocar o texto', photo: 'Toque no ponto da planta que a foto mostra', erase: 'Toque num objeto para apagar' };
+    const hints = { hand: 'Arraste para mover · pinça para zoom', select: 'Arraste para mover · bolinhas para ajustar · barra deslizante muda o tamanho · toque no texto para editar', pen: 'Desenhe com o dedo', line: 'Arraste para traçar a linha', arrow: 'Arraste: a ponta da seta fica onde você soltar', rect: 'Arraste para desenhar o retângulo', ellipse: 'Arraste para desenhar o círculo/elipse', text: 'Toque onde quer colocar o texto', photo: 'Toque no ponto da planta que a foto mostra', erase: 'Toque num objeto para apagar' };
     const setTool = t => { ed.setTool(t); $$('#etl button', ov).forEach(b => b.classList.toggle('on', b.dataset.t === t)); const hh = $('#ehint', ov); hh.textContent = hints[t] || ''; hh.style.display = 'block'; clearTimeout(setTool.t); setTool.t = setTimeout(() => hh.style.display = 'none', 3200); };
     const setColor = c => { ed.setColor(c); $$('.sw', ov).forEach(b => b.classList.toggle('on', b.dataset.c === c)); };
-    ed = new Annotator(host, { img: o.img, objects: o.objs, askText, photoMeta: o.photoMeta, onPhotoRequest: o.onPhotoRequest,
-      onHistory: (u, r) => { $('#eun', ov).disabled = !u; $('#ere', ov).disabled = !r; }, onSelect: s => { $('#edl', ov).style.opacity = s ? 1 : .45; if (s) { setColor(s.color || ed.color); $('#elw', ov).value = s.type === 'text' ? Math.round((s.fs || 28) / 9.5) : (s.lw || 3); } } });
+    ed = new Annotator(host, { onTool: t => setTool(t), img: o.img, objects: o.objs, askText, photoMeta: o.photoMeta, onPhotoRequest: o.onPhotoRequest,
+      onHistory: (u, r) => { $('#eun', ov).disabled = !u; $('#ere', ov).disabled = !r; }, onSelect: s => { $('#edl', ov).style.opacity = s ? 1 : .45; if (s) { setColor(s.color || ed.color); $('#elw', ov).value = s.type === 'text' ? Math.round((s.fs || 28) / 6) : s.type === 'photo' ? Math.round(s.w / (ed.iw * 0.02)) : (s.lw || 3); } } });
     $('#eun', ov).disabled = true; $('#ere', ov).disabled = true;
     $$('#etl button', ov).forEach(b => b.onclick = () => setTool(b.dataset.t));
     $$('.sw', ov).forEach(b => b.onclick = () => setColor(b.dataset.c));
@@ -268,7 +268,7 @@
     $('#eun', ov).onclick = () => { ed.doUndo(); }; $('#ere', ov).onclick = () => ed.doRedo();
     $('#efit', ov).onclick = () => ed.fit(); $('#edl', ov).onclick = () => ed.deleteSel();
     $$('.chip', ov).forEach(c => c.onclick = () => { const ta = $('#edesc', ov); ta.value = (ta.value && !/[–-]\s*$/.test(ta.value) ? ta.value + '. ' : ta.value) + c.textContent; });
-    setColor('#e11d48'); ed.lw = 5; ed.fs = 40; setTool(o.mode === 'plan' ? 'hand' : 'arrow');
+    setColor('#e11d48'); { const pl = o.mode === 'plan'; ed.lw = pl ? 3 : 5; ed.fs = pl ? 18 : 30; $('#elw', ov).value = ed.lw; } setTool(o.mode === 'plan' ? 'hand' : 'arrow');
     ed.o.onChange = () => { }; // sem autosave por traço; salva ao concluir
     let closed = false;
     const doSave = async () => { await o.onSave(ed.objects, $('#edesc', ov) ? $('#edesc', ov).value.trim() : undefined); };

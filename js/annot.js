@@ -170,7 +170,7 @@
     }
     setTool(t) { this.tool = t; if (t !== 'select') this.sel = -1; this.dirty = true; this._emitSel(); }
     setColor(c) { this.color = c; if (this.sel >= 0) { this._push(); this.objects[this.sel].color = c; this._changed(); } this.dirty = true; }
-    setWidth(w) { this.lw = w; if (this.sel >= 0) { const o = this.objects[this.sel]; this._push(); if (o.type === 'text') o.fs = w * 9.5; else o.lw = w; this._changed(); } this.dirty = true; }
+    setWidth(w) { this.lw = w; if (this.sel >= 0) { const o = this.objects[this.sel]; this._push(); if (o.type === 'text') o.fs = w * 6; else if (o.type === 'photo') o.w = w * this.iw * 0.02; else o.lw = w; this._changed(); } else this.fs = w * 6; this.dirty = true; }
     toImg(sx, sy) { return [(sx - this.tx) / this.s, (sy - this.ty) / this.s]; }
     _pt(e) { const r = this.cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
     _push() { this.undo.push(JSON.stringify(this.objects)); if (this.undo.length > 80) this.undo.shift(); this.redo = []; }
@@ -191,6 +191,7 @@
         case 'line': case 'arrow': return [['p1', o.x1, o.y1], ['p2', o.x2, o.y2]];
         case 'rect': case 'ellipse': return [['p1', o.x1, o.y1], ['p2', o.x2, o.y2], ['p3', o.x1, o.y2], ['p4', o.x2, o.y1]];
         case 'photo': { const g = photoGeom(o, this.o.photoMeta ? this.o.photoMeta(o.pid) : null, this.bu); return [['tip', o.tx, o.ty], ['size', g.x + g.w, g.y + g.h]]; }
+        case 'text': { const b = textBox(this.c, o, this.bu); return [['fs', b.x + b.w, b.y + b.h]]; }
       }
       return [];
     }
@@ -257,7 +258,8 @@
         const o = this.objects[this.sel];
         if (d.n === 'p1') { o.x1 = x; o.y1 = y; } else if (d.n === 'p2') { o.x2 = x; o.y2 = y; }
         else if (d.n === 'p3') { o.x1 = x; o.y2 = y; } else if (d.n === 'p4') { o.x2 = x; o.y1 = y; }
-        else if (d.n === 'tip') { o.tx = x; o.ty = y; } else if (d.n === 'size') { o.w = Math.max(60 * this.bu, x - o.x); }
+        else if (d.n === 'tip') { o.tx = x; o.ty = y; } else if (d.n === 'size') { o.w = Math.max(40 * this.bu, x - o.x); }
+        else if (d.n === 'fs') { const n = String(o.text || '').split('\n').length; o.fs = Math.max(6, (y - o.y) / (n * 1.2 * this.bu)); }
         this._changed();
       } else if (d.k === 'erase') { const i = this._pick(x, y); if (i >= 0) { this._push(); this.objects.splice(i, 1); this._changed(); } }
     }
@@ -279,17 +281,17 @@
       } else if (d.k === 'h') this._changed();
       else if (d.k === 'tap' && this.downAt && !this.downAt.moved) {
         if (this.tool === 'text') {
-          const txt = await this.o.askText('', 'Texto'); if (txt) this.addObject({ type: 'text', x, y, text: txt, fs: this.fs, color: this.color });
+          const txt = await this.o.askText('', 'Texto'); if (txt) { this.addObject({ type: 'text', x, y, text: txt, fs: this.fs, color: this.color }); if (this.o.onTool) this.o.onTool('select'); }
         } else if (this.tool === 'photo' && this.o.onPhotoRequest) {
           const pid = await this.o.onPhotoRequest([x, y]);
           if (pid) {
             const meta = this.o.photoMeta ? this.o.photoMeta(pid) : null, ar = meta && meta.img ? meta.img.height / meta.img.width : 0.75;
-            const w = Math.max(this.iw * 0.15, 200 * this.bu), h = w * ar, m = 24 * this.bu, strip = 60 * this.bu;
+            const w = this.iw * 0.11, h = w * ar, m = 24 * this.bu, strip = 60 * this.bu;
             let bx = x + w * 0.3, by = y - h - w * 0.3;
             if (by < m + 16 * this.bu) by = y + w * 0.3;
             if (bx + w > this.iw - m) bx = x - w - w * 0.3;
             bx = Math.min(Math.max(bx, m), this.iw - w - m); by = Math.min(Math.max(by, m + 16 * this.bu), this.ih - h - strip - m);
-            this.addObject({ type: 'photo', pid, tx: x, ty: y, x: bx, y: by, w, color: this.color, lw: Math.max(this.lw, 3) });
+            this.addObject({ type: 'photo', pid, tx: x, ty: y, x: bx, y: by, w, color: this.color, lw: Math.max(this.lw, 3) }); if (this.o.onTool) this.o.onTool('select');
           }
         }
       }
