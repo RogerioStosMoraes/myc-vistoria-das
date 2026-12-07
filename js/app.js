@@ -41,8 +41,8 @@
       i.click();
     });
   }
-  function save() { P.updatedAt = Date.now(); clearTimeout(saveT); saveT = setTimeout(() => DB.putProject(P).catch(e => toast('Erro ao salvar: ' + e)), 350); }
-  async function saveNow() { clearTimeout(saveT); P.updatedAt = Date.now(); await DB.putProject(P); }
+  function save() { P.updatedAt = Date.now(); clearTimeout(saveT); saveT = setTimeout(() => DB.putProject(P).then(() => window.AB && AB.schedule(P)).catch(e => toast('Erro ao salvar: ' + e)), 350); }
+  async function saveNow() { clearTimeout(saveT); P.updatedAt = Date.now(); await DB.putProject(P); if (window.AB) AB.schedule(P); }
   async function blobUrl(key) { if (urlCache.has(key)) return urlCache.get(key); const b = await DB.getBlob(key); if (!b) return ''; const u = URL.createObjectURL(b); urlCache.set(key, u); return u; }
   function dropUrl(key) { const u = urlCache.get(key); if (u) { URL.revokeObjectURL(u); urlCache.delete(key); } }
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -62,6 +62,7 @@
         <button class="btn sm sec" data-act="dup">Duplicar</button><button class="btn sm red" data-act="del">Excluir</button></div>`).join('')
         : '<div class="empty">Nenhuma vistoria ainda.<br>Toque em “Nova vistoria” para começar.</div>'}
       <div class="row" style="margin-top:6px"><button class="btn sec sm grow" id="imp">Importar backup (.myc)</button><button class="btn sec sm grow" id="impx">Importar Excel (.xlsx)</button>${installEv ? '<button class="btn sec sm grow" id="inst">Instalar app</button>' : ''}</div>
+      ${U.native() ? abBox() : ''}
       <p class="muted" style="text-align:center;margin-top:16px">Os dados ficam salvos neste aparelho (funciona offline). Use “Backup” na aba Exportar para guardar uma cópia.</p>`;
     $('#new').onclick = async () => { P = newProject(); await saveNow(); openProject(P.id, 'dados'); };
     $$('.proj').forEach(c => {
@@ -71,6 +72,7 @@
     });
     $('#imp').onclick = importBackup;
     $('#impx').onclick = importXlsx;
+    if ($('#abnow')) { $('#abnow').onclick = async () => { toast('Fazendo backup…', 4000); await AB.all(list); toast(AB.info().err ? 'Erro: ' + AB.info().err : 'Backup concluído', 4000); home(); }; $('#abres').onclick = restoreAuto; }
     if ($('#inst')) $('#inst').onclick = async () => { installEv.prompt(); await installEv.userChoice; installEv = null; home(); };
   }
   function newProject() {
@@ -205,7 +207,7 @@
   function addPhotoFlow(o) {
     modal(`<h3>Adicionar foto</h3><div class="row"><button class="btn grow" id="cam">📷 Câmera</button><button class="btn sec grow" id="gal">🖼️ Galeria</button></div><button class="btn sec block" style="margin-top:10px" id="mc">Cancelar</button>`, (el, close) => {
       $('#mc', el).onclick = () => close();
-      const go = async (multi, cap) => { close(); const fs = await pickFile('image/*', multi, cap); if (!fs.length) return; toast('Processando…'); const ids = await addPhotoFiles(fs, o); if (tab === 'fotos') viewFotos(); else if (tab === 'das') toast('Foto adicionada (aba Fotos)'); if (ids.length === 1) openPhotoEditor(P.photos.findIndex(p => p.id === ids[0])); };
+      const go = async (multi, cap) => { close(); const fs = await pickFile('image/*', multi, cap); if (!fs.length) return; toast('Processando…'); const ids = await addPhotoFiles(fs, o); if (tab === 'fotos') viewFotos(); else if (tab === 'das') toast('Foto adicionada (aba Fotos)'); toast(ids.length === 1 ? 'Foto adicionada – toque nela para editar/comentar' : ids.length + ' fotos adicionadas'); };
       $('#cam', el).onclick = () => go(false, true); $('#gal', el).onclick = () => go(true, false);
     });
   }
@@ -453,6 +455,34 @@
       toast(`Importado: ${p.photos.length} fotos, ${p.plans.length} plantas, ${report.das} itens DAS`, 4500);
       home();
     } catch (e) { console.error(e); toast('Falha ao importar o Excel: ' + e.message, 5000); }
+  }
+
+  function abBox() {
+    const i = AB.info(), when = i.last ? new Date(i.last).toLocaleString('pt-BR') : 'ainda não feito';
+    return `<div class="card" style="display:block;margin-top:10px"><b>Backup automático</b><div class="muted" style="margin:4px 0 8px">Cada alteração é copiada para o celular (fotos, plantas e dados). Última cópia: ${esc(when)}${i.err ? '<br><span style="color:#b91c1c">Erro: ' + esc(i.err) + '</span>' : ''}${i.dir ? '<br>Pasta: ' + esc(AB.where()) : ''}</div>
+      <div class="row"><button class="btn sec sm grow" id="abnow">Fazer backup agora</button><button class="btn sec sm grow" id="abres">Restaurar do backup</button></div></div>`;
+  }
+  async function restoreAuto() {
+    toast('Procurando backups…', 3000);
+    let items; try { items = await AB.list(); } catch (e) { return toast('Erro: ' + e.message, 4000); }
+    if (!items.length) return toast('Nenhum backup encontrado', 3500);
+    const sel = await modal(`<h3>Restaurar vistoria</h3><div style="max-height:50vh;overflow:auto">${items.map((it, i) => `<label class="chk" style="display:flex;margin:6px 0"><input type="checkbox" value="${i}" checked> <span><b>${esc(it.p.dados.local || 'Sem nome')}</b><br><span class="muted">${U.fmtDate(it.p.dados.data)} · ${it.p.photos.length} fotos · ${it.p.plans.length} plantas</span></span></label>`).join('')}</div>
+      <div class="row" style="margin-top:10px"><button class="btn sec grow" id="mc">Cancelar</button><button class="btn grow" id="mo">Restaurar</button></div>`, (el, close) => { $('#mc', el).onclick = () => close(null); $('#mo', el).onclick = () => close($$('input:checked', el).map(x => +x.value)); });
+    if (!sel || !sel.length) return;
+    try {
+      for (const i of sel) {
+        const it = items[i], p = it.p; toast('Restaurando ' + (p.dados.local || '') + '…', 60000);
+        if (await DB.getProject(p.id)) { p.id = p.id + '-r' + Date.now().toString(36); p.dados.local = (p.dados.local || '') + ' (restaurada)'; }
+        const id0 = it.p.id;
+        for (const ph of p.photos) { try { await DB.putBlob('p:' + ph.id, await AB.readBlob(it, 'foto-' + ph.id + '.jpg')); await makeDerived(ph); } catch (e) { console.warn('foto', ph.id, e); } }
+        for (const pl of p.plans) { try {
+          const blob = await AB.readBlob(it, 'planta-' + pl.id + '.jpg'); await DB.putBlob('pl:' + pl.id, blob);
+          const im = await U.loadImg(blob), t = document.createElement('canvas'), k = Math.min(1, 420 / Math.max(im.naturalWidth, im.naturalHeight)); t.width = Math.round(im.naturalWidth * k); t.height = Math.round(im.naturalHeight * k); t.getContext('2d').drawImage(im, 0, 0, t.width, t.height);
+          await DB.putBlob('plt:' + pl.id, await U.canvasToBlob(t, 'image/jpeg', .8)); } catch (e) { console.warn('planta', pl.id, e); } }
+        await DB.putProject(p);
+      }
+      toast('Restauração concluída', 3500); home();
+    } catch (e) { console.error(e); toast('Falha ao restaurar: ' + e.message, 5000); }
   }
 
   // ---------------- init ----------------
