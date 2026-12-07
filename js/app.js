@@ -61,7 +61,7 @@
         <span class="muted">${p.dados.siteId ? 'Site ' + esc(p.dados.siteId) + ' · ' : ''}${U.fmtDate(p.dados.data)} · ${p.photos.length} fotos · ${p.plans.length} plantas</span></div>
         <button class="btn sm sec" data-act="dup">Duplicar</button><button class="btn sm red" data-act="del">Excluir</button></div>`).join('')
         : '<div class="empty">Nenhuma vistoria ainda.<br>Toque em “Nova vistoria” para começar.</div>'}
-      <div class="row" style="margin-top:6px"><button class="btn sec sm grow" id="imp">Importar backup (.myc)</button>${installEv ? '<button class="btn sec sm grow" id="inst">Instalar app</button>' : ''}</div>
+      <div class="row" style="margin-top:6px"><button class="btn sec sm grow" id="imp">Importar backup (.myc)</button><button class="btn sec sm grow" id="impx">Importar Excel (.xlsx)</button>${installEv ? '<button class="btn sec sm grow" id="inst">Instalar app</button>' : ''}</div>
       <p class="muted" style="text-align:center;margin-top:16px">Os dados ficam salvos neste aparelho (funciona offline). Use “Backup” na aba Exportar para guardar uma cópia.</p>`;
     $('#new').onclick = async () => { P = newProject(); await saveNow(); openProject(P.id, 'dados'); };
     $$('.proj').forEach(c => {
@@ -70,6 +70,7 @@
       c.querySelector('[data-act=del]').onclick = async e => { e.stopPropagation(); if (await confirmDlg('Excluir esta vistoria e suas fotos?', 'Excluir')) { await deleteProject(c.dataset.id); home(); } };
     });
     $('#imp').onclick = importBackup;
+    $('#impx').onclick = importXlsx;
     if ($('#inst')) $('#inst').onclick = async () => { installEv.prompt(); await installEv.userChoice; installEv = null; home(); };
   }
   function newProject() {
@@ -423,6 +424,35 @@
       for (const [k, v] of Object.entries(j.blobs || {})) await DB.putBlob(k, await U.dataURLToBlob(v));
       await DB.putProject(p); toast('Backup importado'); home();
     } catch (e) { toast('Falha ao importar: ' + e.message, 4000); }
+  }
+
+  async function importXlsx() {
+    const [f] = await pickFile('.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', false); if (!f) return;
+    toast('Lendo o Excel…', 6000);
+    try {
+      const { P: p, media, report } = await XLI.parse(await f.arrayBuffer());
+      p.id = U.uid(); p.createdAt = p.updatedAt = Date.now();
+      if (!p.dados.local) p.dados.local = f.name.replace(/\.xlsx$/i, '');
+      if (!p.dados.data) p.dados.data = new Date().toISOString().slice(0, 10);
+      const mime = 'image/jpeg';
+      for (const m of media.photos) {
+        const blob = new Blob([m.buf], { type: mime }), im = await U.loadImg(blob), id = U.uid();
+        await DB.putBlob('p:' + id, blob);
+        const ph = { id, desc: m.desc || '', w: im.naturalWidth, h: im.naturalHeight, objs: [], plan: null };
+        const prev = P; P = p; try { await makeDerived(ph); } finally { P = prev; }
+        p.photos.push(ph);
+      }
+      for (const m of media.plans) {
+        const blob = new Blob([m.buf], { type: mime }), im = await U.loadImg(blob), id = U.uid();
+        await DB.putBlob('pl:' + id, blob);
+        const t = document.createElement('canvas'), k = Math.min(1, 420 / Math.max(im.naturalWidth, im.naturalHeight)); t.width = Math.round(im.naturalWidth * k); t.height = Math.round(im.naturalHeight * k); t.getContext('2d').drawImage(im, 0, 0, t.width, t.height);
+        await DB.putBlob('plt:' + id, await U.canvasToBlob(t, 'image/jpeg', .8));
+        p.plans.push({ id, name: m.name, w: im.naturalWidth, h: im.naturalHeight, objs: [] });
+      }
+      await DB.putProject(p);
+      toast(`Importado: ${p.photos.length} fotos, ${p.plans.length} plantas, ${report.das} itens DAS`, 4500);
+      home();
+    } catch (e) { console.error(e); toast('Falha ao importar o Excel: ' + e.message, 5000); }
   }
 
   // ---------------- init ----------------
