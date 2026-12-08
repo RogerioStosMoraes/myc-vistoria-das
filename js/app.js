@@ -41,8 +41,8 @@
       i.click();
     });
   }
-  function save() { P.updatedAt = Date.now(); clearTimeout(saveT); saveT = setTimeout(() => DB.putProject(P).then(() => window.AB && AB.schedule(P)).catch(e => toast('Erro ao salvar: ' + e)), 350); }
-  async function saveNow() { clearTimeout(saveT); P.updatedAt = Date.now(); await DB.putProject(P); if (window.AB) AB.schedule(P); }
+  function save() { P.updatedAt = Date.now(); clearTimeout(saveT); saveT = setTimeout(() => DB.putProject(P).then(() => { if (window.AB) AB.schedule(P); cloudSchedule(); }).catch(e => toast('Erro ao salvar: ' + e)), 350); }
+  async function saveNow() { clearTimeout(saveT); P.updatedAt = Date.now(); await DB.putProject(P); if (window.AB) AB.schedule(P); cloudSchedule(); }
   async function blobUrl(key) { if (urlCache.has(key)) return urlCache.get(key); const b = await DB.getBlob(key); if (!b) return ''; const u = URL.createObjectURL(b); urlCache.set(key, u); return u; }
   function dropUrl(key) { const u = urlCache.get(key); if (u) { URL.revokeObjectURL(u); urlCache.delete(key); } }
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -53,7 +53,7 @@
     if (back) $('#bk').onclick = back;
   }
   async function home() {
-    P = null; TABS.hidden = true; setTop('MyC Vistoria DAS', 'MyC Solutions · www.myc.tec.br');
+    P = null; showBar(); TABS.hidden = true; setTop('MyC Vistoria DAS', 'MyC Solutions · www.myc.tec.br');
     const list = (await DB.listProjects()).sort((a, b) => b.updatedAt - a.updatedAt);
     VIEW.innerHTML = `<button class="btn block" id="new">＋ Nova vistoria</button>
       <div style="height:12px"></div>
@@ -62,7 +62,7 @@
         <button class="btn sm sec" data-act="dup">Duplicar</button><button class="btn sm red" data-act="del">Excluir</button></div>`).join('')
         : '<div class="empty">Nenhuma vistoria ainda.<br>Toque em “Nova vistoria” para começar.</div>'}
       <div class="row" style="margin-top:6px"><button class="btn sec sm grow" id="imp">Importar backup (.myc)</button><button class="btn sec sm grow" id="impx">Importar Excel (.xlsx)</button>${installEv ? '<button class="btn sec sm grow" id="inst">Instalar app</button>' : ''}</div>
-      ${U.native() ? abBox() : ''}
+      ${U.native() ? abBox() : ''}${cloudBox()}
       <p class="muted" style="text-align:center;margin-top:16px">Os dados ficam salvos neste aparelho (funciona offline). Use “Backup” na aba Exportar para guardar uma cópia.</p>`;
     $('#new').onclick = async () => { P = newProject(); await saveNow(); openProject(P.id, 'dados'); };
     $$('.proj').forEach(c => {
@@ -72,6 +72,7 @@
     });
     $('#imp').onclick = importBackup;
     $('#impx').onclick = importXlsx;
+    cloudBind(list);
     if ($('#abnow')) { $('#abnow').onclick = async () => { toast('Fazendo backup…', 4000); await AB.all(list); toast(AB.info().err ? 'Erro: ' + AB.info().err : 'Backup concluído', 4000); home(); }; $('#abres').onclick = restoreAuto; }
     if ($('#inst')) $('#inst').onclick = async () => { installEv.prompt(); await installEv.userChoice; installEv = null; home(); };
   }
@@ -86,14 +87,14 @@
     await DB.delProject(id);
   }
   async function duplicateProject(id) {
-    const p = await DB.getProject(id); const np = JSON.parse(JSON.stringify(p)); np.id = U.uid(); np.dados.local = (np.dados.local || 'Vistoria') + ' (cópia)'; np.createdAt = np.updatedAt = Date.now();
+    const p = await DB.getProject(id); const np = JSON.parse(JSON.stringify(p)); np.id = U.uid(); np.dados.local = (np.dados.local || 'Vistoria') + ' (cópia)'; np.createdAt = np.updatedAt = Date.now(); delete np.sync;
     const pm = {}; for (const ph of np.photos) { const o = ph.id; ph.id = U.uid(); pm[o] = ph.id; for (const k of ['p:', 'f:', 't:']) { const b = await DB.getBlob(k + o); if (b) await DB.putBlob(k + ph.id, b); } }
     for (const pl of np.plans) { const o = pl.id; pl.id = U.uid(); for (const k of ['pl:', 'plt:']) { const b = await DB.getBlob(k + o); if (b) await DB.putBlob(k + pl.id, b); }
       pl.objs.forEach(ob => { if (ob.pid) ob.pid = pm[ob.pid] || ob.pid; }); }
     np.photos.forEach(ph => { if (ph.plan) { const i = p.plans.findIndex(x => x.id === ph.plan); ph.plan = i >= 0 ? np.plans[i].id : null; } });
     await DB.putProject(np);
   }
-  async function openProject(id, t) { P = await DB.getProject(id); if (!P) return home(); tab = t || tab || 'dados'; TABS.hidden = false; renderTabs(); render(); }
+  async function openProject(id, t) { P = await DB.getProject(id); if (!P) return home(); tab = t || tab || 'dados'; TABS.hidden = false; renderTabs(); render(); cloudWatch(); }
 
   // ---------------- abas ----------------
   const TABDEF = [['dados', '📋', 'Dados'], ['sala', '🏢', 'Sala'], ['das', '✅', 'DAS'], ['fotos', '📷', 'Fotos'], ['plantas', '🗺️', 'Plantas'], ['export', '📤', 'Exportar']];
@@ -483,6 +484,106 @@
       }
       toast('Restauração concluída', 3500); home();
     } catch (e) { console.error(e); toast('Falha ao restaurar: ' + e.message, 5000); }
+  }
+
+  // ---------------- nuvem (OneDrive) ----------------
+  const cloudConf = {}; let cloudT = null, cloudW = null, cloudBusy = false, cloudMsg = '';
+  const hhmm = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  function cloudBox() {
+    if (!window.CL || !CL.enabled()) return '';
+    if (!CL.signedIn()) return `<div class="card" style="display:block;margin-top:10px"><b>Nuvem (OneDrive)</b><div class="muted" style="margin:4px 0 8px">Entre com sua conta Microsoft para sincronizar as vistorias entre o celular e o computador.</div><button class="btn sm grow block" id="cl-in">Entrar com a conta Microsoft</button></div>`;
+    return `<div class="card" style="display:block;margin-top:10px"><b>Nuvem (OneDrive)</b><div class="muted" style="margin:4px 0 8px">Conectado como ${esc(CL.who())}${cloudMsg ? '<br>' + esc(cloudMsg) : ''}</div>
+      <div class="row"><button class="btn sec sm grow" id="cl-all">Enviar tudo</button><button class="btn sec sm grow" id="cl-get">Buscar da nuvem</button><button class="btn sec sm" id="cl-out">Sair</button></div></div>`;
+  }
+  function cloudBind(list) {
+    if (!window.CL || !CL.enabled()) return;
+    CL.init().then(() => { if (!P && $('#cl-in') && CL.signedIn()) home(); });
+    if ($('#cl-in')) $('#cl-in').onclick = async () => { try { await CL.login(); home(); } catch (e) { toast('Não foi possível entrar: ' + (e.message || e), 5000); } };
+    if ($('#cl-out')) $('#cl-out').onclick = async () => { await CL.logout(); home(); };
+    if ($('#cl-all')) $('#cl-all').onclick = async () => {
+      let ok = 0, conf = 0;
+      for (const p of list) { toast(`Enviando ${p.dados.local || 'vistoria'}…`, 60000); const r = await cloudSync(p.id, false, true); if (r === 'ok') ok++; else if (r === 'conflict') conf++; }
+      cloudMsg = `Envio: ${ok} ok${conf ? ', ' + conf + ' com alteração na nuvem (abra e resolva)' : ''} · ${hhmm(Date.now())}`; toast('Concluído', 2500); home();
+    };
+    if ($('#cl-get')) $('#cl-get').onclick = cloudFetch;
+  }
+  function cloudSchedule() {
+    if (!window.CL || !CL.enabled() || !CL.signedIn() || !P || cloudConf[P.id]) return;
+    clearTimeout(cloudT); const id = P.id; cloudT = setTimeout(() => cloudSync(id, false, false), 20000);
+  }
+  async function cloudSync(id, force, quiet) {
+    if (cloudBusy) { if (!quiet) cloudT = setTimeout(() => cloudSync(id, force, quiet), 5000); return 'busy'; }
+    cloudBusy = true;
+    try {
+      const p = (P && P.id === id) ? P : await DB.getProject(id); if (!p) return 'none';
+      const r = await CL.push(p, k => DB.getBlob(k), force);
+      if (r.conflict) { cloudConf[id] = true; showBar(); return 'conflict'; }
+      delete cloudConf[id]; await DB.putProject(p); cloudMsg = 'Última sincronização: ' + hhmm(Date.now()); showBar(); return 'ok';
+    } catch (e) { console.error(e); if (!quiet) toast('Nuvem: ' + (e.message || e), 4000); return 'err'; }
+    finally { cloudBusy = false; }
+  }
+  function showBar() {
+    const b = $('#cbar'); if (!b) return;
+    if (P && cloudConf[P.id]) { b.hidden = false; b.innerHTML = '<span>⚠ Há uma alteração mais recente na nuvem desta vistoria.</span><button id="cb-r">Resolver</button>'; $('#cb-r').onclick = cloudResolve; }
+    else b.hidden = true;
+  }
+  function cloudWatch() {
+    clearInterval(cloudW); showBar(); if (!window.CL || !CL.enabled()) return;
+    const chk = async () => {
+      if (!P || !CL.signedIn() || document.visibilityState !== 'visible' || cloudBusy) return;
+      try { const s = await CL.status(P); if (s.s === 'remote') { cloudConf[P.id] = true; clearTimeout(cloudT); } showBar(); } catch (e) { }
+    };
+    chk(); cloudW = setInterval(chk, 45000);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && P) cloudWatch(); });
+  async function cloudResolve() {
+    const id = P.id;
+    const c = await modal(`<h3>Há uma alteração mais recente na nuvem</h3><p class="muted">Esta vistoria foi alterada em outro aparelho (celular ou computador). Escolha qual versão manter:</p>
+      <button class="btn block" id="o1">Baixar a versão da nuvem</button><div class="muted" style="margin:2px 0 8px">Uma cópia do que está aqui é guardada antes, como “(cópia)”.</div>
+      <button class="btn sec block" id="o2">Enviar a minha versão para a nuvem</button><div class="muted" style="margin:2px 0 8px">Substitui a versão da nuvem.</div>
+      <button class="btn sec block" id="o3">Decidir depois</button>`, (el, close) => { $('#o1', el).onclick = () => close(1); $('#o2', el).onclick = () => close(2); $('#o3', el).onclick = () => close(0); });
+    if (c === 1) {
+      toast('Baixando da nuvem…', 120000);
+      try { await saveNow(); await duplicateProject(id); await cloudApply(id); delete cloudConf[id]; toast('Versão da nuvem aplicada', 3000); } catch (e) { console.error(e); toast('Erro: ' + (e.message || e), 5000); }
+      await openProject(id, tab);
+    } else if (c === 2) {
+      toast('Enviando…', 120000); const r = await cloudSync(id, true, false); toast(r === 'ok' ? 'Nuvem atualizada' : 'Não foi possível enviar', 3000); showBar();
+    }
+  }
+  async function cloudApply(id) {
+    const remote = await CL.getProject(id), m = await CL.meta(id);
+    for (const ph of remote.photos) {
+      if (!(await DB.getBlob('p:' + ph.id))) await DB.putBlob('p:' + ph.id, await CL.getBlob(id, 'foto-' + ph.id + '.jpg'));
+      await makeDerived(ph);
+    }
+    for (const pl of remote.plans) {
+      if (!(await DB.getBlob('pl:' + pl.id))) await DB.putBlob('pl:' + pl.id, await CL.getBlob(id, 'planta-' + pl.id + '.jpg'));
+      if (!(await DB.getBlob('plt:' + pl.id))) {
+        const im = await U.loadImg(await DB.getBlob('pl:' + pl.id)), t = document.createElement('canvas'), k = Math.min(1, 420 / Math.max(im.naturalWidth, im.naturalHeight)); t.width = Math.round(im.naturalWidth * k); t.height = Math.round(im.naturalHeight * k); t.getContext('2d').drawImage(im, 0, 0, t.width, t.height);
+        await DB.putBlob('plt:' + pl.id, await U.canvasToBlob(t, 'image/jpeg', .8));
+      }
+    }
+    remote.sync = { etag: m ? m.eTag : '', at: Date.now() }; await DB.putProject(remote); return remote;
+  }
+  async function cloudFetch() {
+    toast('Consultando a nuvem…', 60000);
+    let items = [];
+    try {
+      const ids = await CL.listProjects();
+      for (const id of ids) {
+        const loc = await DB.getProject(id), m = await CL.meta(id); if (!m) continue;
+        if (loc && loc.sync && loc.sync.etag === m.eTag) continue;
+        const p = await CL.getProject(id); items.push({ id, p, novo: !loc });
+      }
+    } catch (e) { return toast('Nuvem: ' + (e.message || e), 5000); }
+    if (!items.length) return toast('Nada novo na nuvem', 3000);
+    const sel = await modal(`<h3>Vistorias na nuvem</h3><div style="max-height:50vh;overflow:auto">${items.map((it, i) => `<label class="chk" style="display:flex;margin:6px 0"><input type="checkbox" value="${i}" checked> <span><b>${esc(it.p.dados.local || 'Sem nome')}</b> <span class="muted">${it.novo ? '(nova)' : '(alterada na nuvem)'}</span><br><span class="muted">${U.fmtDate(it.p.dados.data)} · ${it.p.photos.length} fotos · ${it.p.plans.length} plantas</span></span></label>`).join('')}</div>
+      <div class="row" style="margin-top:10px"><button class="btn sec grow" id="mc">Cancelar</button><button class="btn grow" id="mo">Baixar</button></div>`, (el, close) => { $('#mc', el).onclick = () => close(null); $('#mo', el).onclick = () => close($$('input:checked', el).map(x => +x.value)); });
+    if (!sel || !sel.length) return;
+    try {
+      for (const i of sel) { const it = items[i]; toast('Baixando ' + (it.p.dados.local || '') + '…', 600000); if (!it.novo) await duplicateProject(it.id); await cloudApply(it.id); }
+      toast('Download concluído', 3000); home();
+    } catch (e) { console.error(e); toast('Erro: ' + (e.message || e), 5000); }
   }
 
   // ---------------- init ----------------
