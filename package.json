@@ -5,6 +5,7 @@
   "description": "MyC Vistoria DAS – app Android (Capacitor)",
   "dependencies": {
     "@capacitor/android": "^6.2.0",
+    "@capacitor/browser": "^6.0.0",
     "@capacitor/cli": "^6.2.0",
     "@capacitor/core": "^6.2.0",
     "@capacitor/filesystem": "^6.0.0",

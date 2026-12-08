@@ -6,12 +6,49 @@
   const SCOPES = ['Files.ReadWrite.AppFolder'];
   const G = 'https://graph.microsoft.com/v1.0/me/drive/special/approot';
   let pca = null, acct = null, ready = null;
+  // ---- Android (Capacitor): login por código de dispositivo (sem redirecionamento), requisições de login via HTTP nativo ----
+  const isNative = () => !!(window.U && U.native && U.native());
+  const AUTH = 'https://login.microsoftonline.com/consumers/oauth2/v2.0/';
+  const NSCOPE = 'Files.ReadWrite.AppFolder offline_access openid profile';
+  const tok = () => { try { return JSON.parse(localStorage.getItem('cl_tok') || 'null'); } catch (e) { return null; } };
+  const setTok = t => { try { t ? localStorage.setItem('cl_tok', JSON.stringify(t)) : localStorage.removeItem('cl_tok'); } catch (e) { } };
+  async function authPost(path, data) {
+    const H = window.Capacitor.registerPlugin('CapacitorHttp');
+    const r = await H.request({ url: AUTH + path, method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data });
+    return { status: r.status, j: typeof r.data === 'string' ? JSON.parse(r.data) : r.data };
+  }
+  function claims(idt) { try { return JSON.parse(decodeURIComponent(escape(atob(idt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return {}; } }
+  function saveTokens(j, prev) {
+    const cl = j.id_token ? claims(j.id_token) : {};
+    setTok({ access: j.access_token, refresh: j.refresh_token || (prev && prev.refresh), exp: Date.now() + (j.expires_in || 3600) * 1000, name: cl.preferred_username || cl.email || cl.name || (prev && prev.name) || '' });
+  }
+  async function nativeLogin(onCode, ctl) {
+    const d = await authPost('devicecode', { client_id: CFG.clientId, scope: NSCOPE });
+    if (d.status !== 200) throw new Error((d.j && (d.j.error_description || d.j.error)) || 'falha ao iniciar o login');
+    onCode({ code: d.j.user_code, url: d.j.verification_uri || 'https://microsoft.com/link' });
+    const end = Date.now() + (d.j.expires_in || 900) * 1000; let wait = (d.j.interval || 5) * 1000;
+    while (Date.now() < end) {
+      await new Promise(r => setTimeout(r, wait)); if (ctl && ctl.cancelled) throw new Error('cancelado');
+      const t = await authPost('token', { grant_type: 'urn:ietf:params:oauth:grant-type:device_code', client_id: CFG.clientId, device_code: d.j.device_code });
+      if (t.status === 200) { saveTokens(t.j); return true; }
+      const e = t.j && t.j.error; if (e === 'slow_down') wait += 5000; else if (e !== 'authorization_pending') throw new Error((t.j && t.j.error_description) || e || 'falha no login');
+    }
+    throw new Error('o código expirou, tente de novo');
+  }
+  async function nativeToken() {
+    const t = tok(); if (!t) throw new Error('não conectado ao OneDrive');
+    if (t.exp > Date.now() + 90000) return t.access;
+    const r = await authPost('token', { grant_type: 'refresh_token', client_id: CFG.clientId, refresh_token: t.refresh, scope: NSCOPE });
+    if (r.status !== 200) { setTok(null); throw new Error('sessão do OneDrive expirou, entre de novo'); }
+    saveTokens(r.j, t); return tok().access;
+  }
 
-  const enabled = () => !!(CFG.clientId && window.msal);
+  const enabled = () => !!(CFG.clientId && (isNative() || window.msal));
   function init() {
     if (ready) return ready;
     ready = (async () => {
       if (!enabled()) return false;
+      if (isNative()) return true;
       pca = new msal.PublicClientApplication({ auth: { clientId: CFG.clientId, authority: 'https://login.microsoftonline.com/consumers', redirectUri: CFG.redirectUri || new URL('redirect.html', location.href).href }, cache: { cacheLocation: 'localStorage' } });
       await pca.initialize();
       const r = await pca.handleRedirectPromise().catch(() => null);
@@ -20,15 +57,15 @@
     })();
     return ready;
   }
-  const signedIn = () => !!acct;
-  const who = () => acct ? (acct.username || acct.name || '') : '';
-  async function login() {
-    await init(); const r = await pca.loginPopup({ scopes: SCOPES, prompt: 'select_account' });
+  const signedIn = () => isNative() ? !!tok() : !!acct;
+  const who = () => isNative() ? ((tok() || {}).name || 'conta Microsoft') : (acct ? (acct.username || acct.name || '') : '');
+  async function login(onCode, ctl) {
+    await init(); if (isNative()) return nativeLogin(onCode, ctl); const r = await pca.loginPopup({ scopes: SCOPES, prompt: 'select_account' });
     acct = r.account; pca.setActiveAccount(acct); return acct;
   }
-  async function logout() { await init(); const a = acct; acct = null; if (a) await pca.logoutPopup({ account: a, postLogoutRedirectUri: new URL('redirect.html', location.href).href }).catch(() => { }); }
+  async function logout() { await init(); if (isNative()) { setTok(null); return; } const a = acct; acct = null; if (a) await pca.logoutPopup({ account: a, postLogoutRedirectUri: new URL('redirect.html', location.href).href }).catch(() => { }); }
   async function token() {
-    await init(); if (!acct) throw new Error('não conectado ao OneDrive');
+    await init(); if (isNative()) return nativeToken(); if (!acct) throw new Error('não conectado ao OneDrive');
     try { return (await pca.acquireTokenSilent({ scopes: SCOPES, account: acct })).accessToken; }
     catch (e) { return (await pca.acquireTokenPopup({ scopes: SCOPES, account: acct })).accessToken; }
   }

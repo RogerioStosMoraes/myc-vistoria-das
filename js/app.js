@@ -498,7 +498,24 @@
   function cloudBind(list) {
     if (!window.CL || !CL.enabled()) return;
     CL.init().then(() => { if (!P && $('#cl-in') && CL.signedIn()) home(); });
-    if ($('#cl-in')) $('#cl-in').onclick = async () => { try { await CL.login(); home(); } catch (e) { toast('Não foi possível entrar: ' + (e.message || e), 5000); } };
+    if ($('#cl-in')) $('#cl-in').onclick = async () => {
+      try {
+        if (!U.native()) { await CL.login(); return home(); }
+        const ctl = { cancelled: false }; let closeM = null;
+        const done = CL.login(info => {
+          modal(`<h3>Entrar no OneDrive</h3><p class="muted">1) Toque em “Abrir página de login”.<br>2) Digite este código e entre com a sua conta Microsoft:</p>
+            <div style="font-size:30px;font-weight:700;letter-spacing:4px;text-align:center;margin:10px 0">${esc(info.code)}</div>
+            <button class="btn block" id="lg-open">Abrir página de login</button><button class="btn sec block" style="margin-top:8px" id="lg-cp">Copiar código</button>
+            <button class="btn sec block" style="margin-top:8px" id="lg-x">Cancelar</button><p class="muted" style="text-align:center">Depois de entrar, volte para este app.</p>`, (el, close) => {
+            closeM = close;
+            $('#lg-open', el).onclick = () => { try { window.Capacitor.registerPlugin('Browser').open({ url: info.url }); } catch (e) { window.open(info.url, '_blank'); } };
+            $('#lg-cp', el).onclick = () => { try { navigator.clipboard.writeText(info.code); toast('Código copiado', 1500); } catch (e) { } };
+            $('#lg-x', el).onclick = () => { ctl.cancelled = true; close(null); };
+          });
+        }, ctl);
+        await done; if (closeM) closeM(null); home();
+      } catch (e) { if (!/cancelado/.test(e.message)) toast('Não foi possível entrar: ' + (e.message || e), 6000); }
+    };
     if ($('#cl-out')) $('#cl-out').onclick = async () => { await CL.logout(); home(); };
     if ($('#cl-all')) $('#cl-all').onclick = async () => {
       let ok = 0, conf = 0;
