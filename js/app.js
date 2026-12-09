@@ -219,8 +219,9 @@
     const g = $('#pg'); if (!g) return;
     for (let i = 0; i < P.photos.length; i++) {
       const ph = P.photos[i]; const c = document.createElement('div'); c.className = 'ph';
-      c.innerHTML = `<img alt=""><span class="n">${String(i + 1).padStart(2, '0')}</span>${ph.plan ? '<span class="pin">PLANTA</span>' : ''}<div class="d">${esc(ph.desc) || '<span class="muted">sem descrição</span>'}</div>`;
+      c.innerHTML = `<img alt=""><span class="n">${String(i + 1).padStart(2, '0')}</span>${ph.plan ? '<span class="pin" style="right:40px">PLANTA</span>' : ''}<button class="xdel" title="Excluir foto" aria-label="Excluir foto">🗑</button><div class="d">${esc(ph.desc) || '<span class="muted">sem descrição</span>'}</div>`;
       g.appendChild(c); blobUrl('t:' + ph.id).then(u => { c.querySelector('img').src = u; }); c.onclick = () => openPhotoEditor(i);
+      c.querySelector('.xdel').onclick = async e => { e.stopPropagation(); if (await confirmDlg('Excluir a foto ' + String(i + 1).padStart(2, '0') + '?', 'Excluir')) { await deletePhoto(ph.id); viewFotos(); } };
     }
   }
   const CAPS = ['Local sugerido para HBTS', 'Passagem de cabos', 'Eletrocalha existente', 'Shaft', 'Quadro de energia', 'Subestação', 'Local para antena', 'Antena GPS', 'Rooftop – antena MW', 'Entrada de FO', 'Local do setor deslocado (SD)', 'Fachada'];
@@ -232,6 +233,7 @@
       extra: true,
       onExtra: (el, ed, close) => {
         const move = async d => { const j = idx + d; if (j < 0 || j >= P.photos.length) return; await editorState.saveNow(); [P.photos[j], P.photos[idx]] = [P.photos[idx], P.photos[j]]; save(); close(); if (tab === 'fotos') viewFotos(); openPhotoEditor(j); };
+        $('#edp', el).onclick = async () => { if (await confirmDlg('Excluir esta foto?', 'Excluir')) { discard = true; await deletePhoto(ph.id); close(); if (tab === 'fotos') viewFotos(); } };
         $('#emn', el).onclick = () => modal(`<h3>Foto ${String(idx + 1).padStart(2, '0')} de ${P.photos.length}</h3>
           <div class="row"><button class="btn sec grow" id="m1">◀ Mover para antes</button><button class="btn sec grow" id="m2">Mover para depois ▶</button></div>
           <button class="btn red block" style="margin-top:10px" id="m3">🗑️ Excluir foto</button><button class="btn sec block" style="margin-top:10px" id="m4">Fechar</button>`, (m, c2) => {
@@ -253,7 +255,7 @@
     const ov = document.createElement('div'); ov.id = 'editor';
     const tools = [['hand', '✋', 'Mover'], ['select', '👆', 'Editar'], ['pen', '✏️', 'Livre'], ['line', '╱', 'Linha'], ['arrow', '➜', 'Seta'], ['rect', '▭', 'Retâng.'], ['ellipse', '◯', 'Círculo'], ['text', 'T', 'Texto']];
     if (o.mode === 'plan') tools.push(['photo', '📷', 'Foto']); tools.push(['erase', '🧽', 'Apagar']);
-    ov.innerHTML = `<div class="bar"><button id="ebk">←</button><div class="ttl">${esc(o.title)}</div>${o.extra ? '<button id="emn">⋯</button>' : ''}<button id="eun">↶</button><button id="ere">↷</button><button class="pri" id="eok">Concluir</button></div>
+    ov.innerHTML = `<div class="bar"><button id="ebk">←</button><div class="ttl">${esc(o.title)}</div>${o.extra ? '<button id="emn">⋯</button><button id="edp" title="Excluir foto">🗑 Foto</button>' : ''}<button id="eun">↶</button><button id="ere">↷</button><button class="pri" id="eok">Concluir</button></div>
       <div class="stage"><div id="est" style="position:absolute;inset:0"></div><div class="hint" id="ehint"></div></div>
       ${o.mode === 'photo' ? `<div class="desc"><textarea id="edesc" placeholder="Descrição da foto (legenda no relatório)">${esc(o.desc || '')}</textarea><div class="trow" style="margin-top:4px">${(o.chips || []).map(c => `<button class="chip" style="background:#262c35;color:#fff;border:0;border-radius:99px;padding:6px 11px;font-size:13px;flex:0 0 auto">${esc(c)}</button>`).join('')}</div></div>` : ''}
       <div class="tools"><div class="trow" id="etl">${tools.map(([k, ic, l]) => `<button data-t="${k}"><span>${ic}</span><small>${l}</small></button>`).join('')}</div>
