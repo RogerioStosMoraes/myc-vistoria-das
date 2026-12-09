@@ -62,11 +62,13 @@
   U.blobToDataURL = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
   U.dataURLToBlob = async u => (await fetch(u)).blob();
   U.blobToBase64 = async b => (await U.blobToDataURL(b)).split(',')[1];
+  // acesso aos plugins nativos do Capacitor (o objeto global injetado não tem registerPlugin em todas as versões)
+  U.plugin = name => { const C = window.Capacitor || {}; const p = C.Plugins && C.Plugins[name]; if (p) return p; if (typeof C.registerPlugin === 'function') return C.registerPlugin(name); throw new Error('plugin nativo indisponível: ' + name); };
   U.native = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   // No app Android (Capacitor) salva em cache e abre a folha de compartilhar; no navegador baixa normalmente.
   U.download = async (blob, name) => {
     if (U.native()) {
-      const C = window.Capacitor, FS = C.registerPlugin('Filesystem'), SH = C.registerPlugin('Share');
+      const FS = U.plugin('Filesystem'), SH = U.plugin('Share');
       const r = await FS.writeFile({ path: name, data: await U.blobToBase64(blob), directory: 'CACHE' });
       await SH.share({ title: name, url: r.uri, dialogTitle: 'Salvar / enviar ' + name });
       return;

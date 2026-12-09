@@ -3,7 +3,7 @@
 (function () {
   const ROOT = 'MyC-Vistoria-Backup', DIRS = ['DOCUMENTS', 'EXTERNAL'];
   let FS = null, dirSel = null, timer = null, running = false, again = null;
-  const fs = () => FS || (FS = window.Capacitor.registerPlugin('Filesystem'));
+  const fs = () => FS || (FS = U.plugin('Filesystem'));
   const ok = () => window.U && U.native();
   const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { } };
   const slug = s => (s || 'vistoria').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);

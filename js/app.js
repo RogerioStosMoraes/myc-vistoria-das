@@ -508,7 +508,7 @@
             <button class="btn block" id="lg-open">Abrir página de login</button><button class="btn sec block" style="margin-top:8px" id="lg-cp">Copiar código</button>
             <button class="btn sec block" style="margin-top:8px" id="lg-x">Cancelar</button><p class="muted" style="text-align:center">Depois de entrar, volte para este app.</p>`, (el, close) => {
             closeM = close;
-            $('#lg-open', el).onclick = () => { try { window.Capacitor.registerPlugin('Browser').open({ url: info.url }); } catch (e) { window.open(info.url, '_blank'); } };
+            $('#lg-open', el).onclick = () => { try { U.plugin('Browser').open({ url: info.url }); } catch (e) { window.open(info.url, '_blank'); } };
             $('#lg-cp', el).onclick = () => { try { navigator.clipboard.writeText(info.code); toast('Código copiado', 1500); } catch (e) { } };
             $('#lg-x', el).onclick = () => { ctl.cancelled = true; close(null); };
           });

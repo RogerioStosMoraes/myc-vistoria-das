@@ -13,7 +13,7 @@
   const tok = () => { try { return JSON.parse(localStorage.getItem('cl_tok') || 'null'); } catch (e) { return null; } };
   const setTok = t => { try { t ? localStorage.setItem('cl_tok', JSON.stringify(t)) : localStorage.removeItem('cl_tok'); } catch (e) { } };
   async function authPost(path, data) {
-    const H = window.Capacitor.registerPlugin('CapacitorHttp');
+    const H = U.plugin('CapacitorHttp');
     const r = await H.request({ url: AUTH + path, method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data });
     return { status: r.status, j: typeof r.data === 'string' ? JSON.parse(r.data) : r.data };
   }
