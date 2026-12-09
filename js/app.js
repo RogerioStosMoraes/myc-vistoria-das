@@ -506,11 +506,13 @@
           modal(`<h3>Entrar no OneDrive</h3><p class="muted">1) Toque em “Abrir página de login”.<br>2) Digite este código e entre com a sua conta Microsoft:</p>
             <div style="font-size:30px;font-weight:700;letter-spacing:4px;text-align:center;margin:10px 0">${esc(info.code)}</div>
             <button class="btn block" id="lg-open">Abrir página de login</button><button class="btn sec block" style="margin-top:8px" id="lg-cp">Copiar código</button>
+            <button class="btn block" style="margin-top:8px;background:#1a7f37" id="lg-ok">Já entrei — verificar agora</button>
             <button class="btn sec block" style="margin-top:8px" id="lg-x">Cancelar</button><p class="muted" style="text-align:center">Depois de entrar, volte para este app.</p>`, (el, close) => {
             closeM = close;
             $('#lg-open', el).onclick = () => { try { U.plugin('Browser').open({ url: info.url }); } catch (e) { window.open(info.url, '_blank'); } };
             $('#lg-cp', el).onclick = () => { try { navigator.clipboard.writeText(info.code); toast('Código copiado', 1500); } catch (e) { } };
-            $('#lg-x', el).onclick = () => { ctl.cancelled = true; close(null); };
+            $('#lg-ok', el).onclick = () => { toast('Verificando…', 1500); if (ctl.poke) ctl.poke(); };
+            $('#lg-x', el).onclick = () => { ctl.cancelled = true; if (ctl.poke) ctl.poke(); close(null); };
           });
         }, ctl);
         await done; if (closeM) closeM(null); home();

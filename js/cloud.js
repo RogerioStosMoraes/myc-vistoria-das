@@ -26,12 +26,15 @@
     const d = await authPost('devicecode', { client_id: CFG.clientId, scope: NSCOPE });
     if (d.status !== 200) throw new Error((d.j && (d.j.error_description || d.j.error)) || 'falha ao iniciar o login');
     onCode({ code: d.j.user_code, url: d.j.verification_uri || 'https://microsoft.com/link' });
-    const end = Date.now() + (d.j.expires_in || 900) * 1000; let wait = (d.j.interval || 5) * 1000;
+    const end = Date.now() + (d.j.expires_in || 900) * 1000; let wait = (d.j.interval || 5) * 1000, fails = 0;
+    // espera o intervalo, mas acorda na hora se o app voltar ao primeiro plano ou o usuário tocar em "Já entrei"
+    const sleep = ms => new Promise(r => { const f = () => { if (!document.hidden) { clean(); r(); } }; const tm = setTimeout(() => { clean(); r(); }, ms); const clean = () => { clearTimeout(tm); document.removeEventListener('visibilitychange', f); if (ctl) ctl.poke = null; }; document.addEventListener('visibilitychange', f); if (ctl) ctl.poke = () => { clean(); r(); }; });
     while (Date.now() < end) {
-      await new Promise(r => setTimeout(r, wait)); if (ctl && ctl.cancelled) throw new Error('cancelado');
-      const t = await authPost('token', { grant_type: 'urn:ietf:params:oauth:grant-type:device_code', client_id: CFG.clientId, device_code: d.j.device_code });
+      await sleep(wait); if (ctl && ctl.cancelled) throw new Error('cancelado');
+      let t; try { t = await authPost('token', { grant_type: 'urn:ietf:params:oauth:grant-type:device_code', client_id: CFG.clientId, device_code: d.j.device_code }); fails = 0; }
+      catch (er) { if (++fails > 20) throw er; continue; }
       if (t.status === 200) { saveTokens(t.j); return true; }
-      const e = t.j && t.j.error; if (e === 'slow_down') wait += 5000; else if (e !== 'authorization_pending') throw new Error((t.j && t.j.error_description) || e || 'falha no login');
+      const e = t.j && t.j.error; if (e === 'slow_down') wait += 5000; else if (e !== 'authorization_pending') throw new Error((t.j && (t.j.error_description || t.j.error)) || 'falha no login');
     }
     throw new Error('o código expirou, tente de novo');
   }
